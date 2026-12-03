@@ -1,0 +1,61 @@
+# single-node Kafka (KRaft) plus the collector.
+# Both will restart automattically, so a laptop reboot will bring collection back once Docker is up and running.
+#
+# PLAINTEXT://localhost:9092 is exposed to the host machine
+# INTERNAL://kafka:19092 is used for container-to-container traffic inside Docker's internal network, so
+#   `kafka-init` and `collector` can talk to Kafka.
+services:
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: transit-kafka
+    restart: unless-stopped
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,INTERNAL://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,INTERNAL://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1 # Only running one node locally.
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1 
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0 
+      KAFKA_LOG_RETENTION_HOURS: 168 # Keep messages on disk for 7 days before deleting old logs.
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck: # Periodically ping the broker until its ready to accept connections.
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  kafka-init:
+    image: apache/kafka:3.9.0
+    depends_on:
+      kafka:
+        condition: service_healthy # waits until Kafka finishes booting before running.
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command: # Loop through all 5 topic names from the pipeline.yml and creates them using --if-not-exists.
+      - |
+        for t in transit.vehicle_positions transit.trip_updates transit.alerts transit.collector_events transit.dead_letter; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic $$t --partitions 1 --replication-factor 1
+        done
+
+  collector: # Python App.
+    build: .
+    container_name: transit-collector
+    restart: unless-stopped
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully # Waits until kafka-init had finished creating all 5 topics to start polling Calgary Transit.
+    environment:
+      KAFKA_BOOTSTRAP: kafka:19092
+      PIPELINE_CONFIG: /app/config/pipeline.yml
+
+volumes:
+  kafka-data:
