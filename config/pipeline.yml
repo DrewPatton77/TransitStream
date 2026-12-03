@@ -1,0 +1,25 @@
+# Feeds and polling rates. Trip updates are around 1.3 MB per file, so they are polled less often
+# than the other two. Change intervals here and NOT in the code.
+
+kafka:
+  bootstrap_servers: localhost:9092 # overridden by KAFKA_BOOTSTRAP in Docker.
+  events_topic: transit.collector_events
+  dead_letter_topic: transit.dead_letter
+
+http:
+  connect_timeout_s: 5
+  read_timeout_s: 20
+
+feeds:
+  - name: vehicle_positions
+    url: http://transitdata.calgary.ca/ctransit/vehiclepositions.pb
+    topic: transit.vehicle_positions
+    interval_s: 30
+  - name: alerts
+    url: http://transitdata.calgary.ca/ctransit/alerts.pb
+    topic: transit.alerts
+    interval_s: 30
+  - name: trip_updates
+    url: http://transitdata.calgary.ca/ctransit/tripupdates.pb
+    topic: transit.trip_updates
+    interval_s: 300
