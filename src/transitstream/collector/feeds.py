@@ -6,14 +6,14 @@ as JSON, plus where and when it was fetched. Field names follow protobuf JSON (c
 and 64-bit integers arrive as strings, so the Spark job casts them.
 """
 
-
 from collections.abc import Iterator
+
 
 def decode_feed(raw: bytes) -> dict:
     """
     Transit agencies broadcast live data using Protocol Buffers (protobuf), which is a compact binary format.
-    
-    This function decodes those raw bytes using Google's transit schema (`gtfs_realtime_pb2`) and converts 
+
+    This function decodes those raw bytes using Google's transit schema (`gtfs_realtime_pb2`) and converts
     the result into a standard python dictionary.
     """
     from google.protobuf.json_format import MessageToDict
@@ -23,12 +23,14 @@ def decode_feed(raw: bytes) -> dict:
     message.ParseFromString(raw)
     return MessageToDict(message)
 
+
 def header_timestamp(feed: dict) -> int:
     """
     Grabs the `timestamp` showing when the transit agency published the feed.
     Uses `.get()` so the code won't crash with a `KeyError` if the header or timestamp is missing, defaulting to 0.
     """
     return int(feed.get("header", {}).get("timestamp", 0))
+
 
 def build_records(feed_name: str, feed: dict, fetched_at: float) -> Iterator[dict]:
     """
