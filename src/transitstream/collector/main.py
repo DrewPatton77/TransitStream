@@ -50,7 +50,20 @@ def main() -> None:
     def fetch(url: str) -> bytes:
         response = session.get(url, timeout=timeout)
         response.raise_for_status()
-        return response.content
+        body = response.content
+        expected = response.headers.get("Content-Length")
+        # Content-Length counts the compressed bytes, so only compare when the body isn't compressed.
+        if (
+            expected is not None
+            and "Content-Encoding" not in response.headers
+            and len(response.content) != int(expected)
+        ):
+            raise ValueError(
+                f"truncated download: got {len(response.content)} of {expected} bytes"
+            )
+        if not body:
+            raise ValueError("empty response")
+        return body
 
     feeds = [FeedConfig(**item) for item in cfg["feeds"]]
     collector = Collector(
@@ -81,8 +94,9 @@ def main() -> None:
             if now >= due[feed.name]:
                 count = collector.poll(feed)
                 log.info("%s: %d records", feed.name, count)
+                delay = feed.retry_s if collector.failed(feed) else feed.interval_s
                 due[feed.name] = (
-                    time.monotonic() + feed.interval_s
+                    time.monotonic() + delay
                 )  # reschedule at now + feed.interval_s
         time.sleep(
             max(0.0, min(1.0, min(due.values()) - time.monotonic()))
