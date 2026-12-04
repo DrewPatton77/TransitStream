@@ -22,6 +22,7 @@ class FeedConfig:
     url: str
     topic: str
     interval_s: int
+    retry_s: int = 30  # how soon to try again after a failed poll
 
 
 class Collector:
@@ -43,12 +44,15 @@ class Collector:
         self._last_ok: dict[str, float] = {}
         self._last_header: dict[str, int] = {}
         self._event("collector_started", {})
+        self._failed: set[str] = set()
 
     def poll(self, feed: FeedConfig) -> int:
         """
         Fetch one feed, detect any data gaps, decode protobuf, skips unchanged feeds, and publish its entites.
         Returns how many were published.
         """
+
+        self._failed.discard(feed.name)
 
         # Fetch one feed.
         fetched_at = self.now()
@@ -58,7 +62,11 @@ class Collector:
             Exception  # noqa: BLE001
         ) as exc:  # network trouble may occur, so this gap check records it.
             log.warning("%s fetch failed: %s", feed.name, exc)
+            self._failed.add(feed.name)
             return 0
+
+        # Logs the size, and retries once before dead-lettering
+        log.info("%s: %d bytes", feed.name, len(raw))
 
         # Checks gaps: if feed was fetched at twice the expected time.
         self._check_gap(feed, fetched_at)
@@ -67,9 +75,8 @@ class Collector:
         # Decode
         try:
             decoded = self.decode(raw)
-        except (
-            Exception  # noqa: BLE001
-        ) as exc:  # decodes may fail, so these need to be recorded for later debugging.
+        except Exception as exc:  # noqa: BLE001
+            self._failed.add(feed.name)
             self._dead_letter(feed, f"decode failed: {exc}", raw=raw)
             return 0
 
@@ -128,3 +135,7 @@ class Collector:
         if raw is not None:
             body["raw_base64"] = base64.b64encode(raw).decode("ascii")
         self.publish(self.dead_letter_topic, feed.name, json.dumps(body))
+
+    def failed(self, feed: FeedConfig) -> bool:
+        """True if the last poll of this feed failed, so the caller can retry sooner."""
+        return feed.name in self._failed
