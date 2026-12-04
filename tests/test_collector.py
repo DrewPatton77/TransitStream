@@ -84,3 +84,19 @@ def test_decode_real_protobuf():
     decoded = decode_feed(message.SerializeToString())
     assert decoded["header"]["timestamp"] == "1700000000"
     assert decoded["entity"][0]["vehicle"]["trip"]["tripId"] == "t1"
+
+
+def test_failed_poll_is_flagged_until_a_poll_succeeds():
+    results = iter([ValueError("truncated"), feed_dict(1700, ["a"])])
+
+    def flaky(raw):
+        result = next(results)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    collector, _ = make_collector(flaky)
+    collector.poll(FEED)
+    assert collector.failed(FEED)
+    collector.poll(FEED)
+    assert not collector.failed(FEED)
