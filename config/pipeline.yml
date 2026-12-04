@@ -12,14 +12,14 @@ http:
 
 feeds:
   - name: vehicle_positions
-    url: http://transitdata.calgary.ca/ctransit/vehiclepositions.pb
+    url: https://data.calgary.ca/download/am7c-qe3u/application%2Foctet-stream
     topic: transit.vehicle_positions
     interval_s: 30
-  - name: alerts
-    url: http://transitdata.calgary.ca/ctransit/alerts.pb
+  - name: alerts 
+    url: https://data.calgary.ca/download/jhgn-ynqj/application%2Foctet-stream
     topic: transit.alerts
     interval_s: 30
   - name: trip_updates
-    url: http://transitdata.calgary.ca/ctransit/tripupdates.pb
+    url: https://data.calgary.ca/download/gs4m-mdc2/application%2Foctet-stream
     topic: transit.trip_updates
     interval_s: 300
