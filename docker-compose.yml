@@ -72,6 +72,24 @@ services:
       - source: redpanda_console_config
         target: /etc/redpanda/console-config.yaml
     restart: unless-stopped
+  
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    container_name: transit-timescaledb
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: transit
+      POSTGRES_PASSWORD: ${TIMESCALE_PASSWORD:?set TIMESCALE_PASSWORD in .env}
+      POSTGRES_DB: transit
+    ports:
+      - "127.0.0.1:5435:5435"
+    volumes:
+      - timescale-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U transit -d transit"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
 configs:
   redpanda_console_config:
@@ -80,5 +98,7 @@ configs:
         brokers:
           - kafka:19092
 
+
 volumes:
   kafka-data:
+  timescale-data:
