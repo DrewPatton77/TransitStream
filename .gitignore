@@ -22,5 +22,6 @@ dbt/target/
 .ruff_cache/
 logs
 exports/
+.env
 
 data_test
