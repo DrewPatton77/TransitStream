@@ -39,7 +39,7 @@ def write_timescale(batch_df: DataFrame, batch_id: int) -> None:
     with (
         psycopg.connect(
             host=os.environ.get("TIMESCALE_HOST", "timescaledb"),
-            port=int(os.environ.get("TIMESCALE_PORT", "5435")),
+            port=int(os.environ.get("TIMESCALE_PORT", "5432")),
             dbname="transit",
             user="transit",
             password=os.environ["TIMESCALE_PASSWORD"],
