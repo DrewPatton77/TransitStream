@@ -111,6 +111,19 @@ services:
       - spark-checkpoints:/data/checkpoints
       - spark-ivy:/ivy                      # caches the Kafka connector download
 
+  grafana:
+    image: grafana/grafana-oss:11.4.0
+    container_name: transit-grafana
+    restart: unless-stopped
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    volumes:
+      - grafana-data:/var/lib/grafana
 
 configs:
   redpanda_console_config:
@@ -125,3 +138,4 @@ volumes:
   timescale-data:
   spark-checkpoints:
   spark-ivy:
+  grafana-data:
