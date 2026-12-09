@@ -1,0 +1,18 @@
+FROM python:3.14-slim-bookworm
+
+RUN apt-get update \ 
+    && apt-get install -y --no-install-recommends openjdk-17-jre-headless procps \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir pyspark==4.3.0 "psycopg[binary]==3.3.10"
+
+WORKDIR /app
+COPY src/ ./src/
+ENV PYTHONPATH=/app/src
+
+CMD ["spark-submit", \
+    "--driver-memory", "1g", \
+    "--packages", "org.apache.spark:spark-sql-kafka-0-10_2.13:4.3.0", \
+    "--conf", "spark.jars.ivy=/ivy", \
+    "--conf", "spark.sql.session.timeZone=UTC", \
+    "/app/src/transitstream/streaming/vehicle_job.py"]
