@@ -35,3 +35,8 @@ def test_unparseable_fetched_at_is_dropped_not_fatal(spark):
 def test_duplicate_vehicle_and_feed_timestamp_is_dropped(spark):
     df = flatten(spark, envelope(), envelope(), envelope(feed_timestamp=1796682664))
     assert deduplicate(df).count() == 2
+
+
+def test_flatten_alone_does_not_deduplicate(spark):
+    # Deduplication belongs in deduplicate(); doing it twice breaks streaming queries.
+    assert flatten(spark, envelope(), envelope()).count() == 2

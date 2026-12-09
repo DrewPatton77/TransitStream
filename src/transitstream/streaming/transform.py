@@ -40,8 +40,6 @@ def flatten_vehicle_positions(raw: DataFrame) -> DataFrame:
         )
         .withColumn("feed_ts", F.col("feed_epoch").cast("timestamp"))
         .withColumn("fetched_at", F.col("fetched_epoch").cast("timestamp"))
-        .withWatermark("feed_ts", "10 minutes")
-        .dropDuplicates(["vehicle_id", "feed_ts"])
     )
 
 
