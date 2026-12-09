@@ -82,7 +82,7 @@ services:
       POSTGRES_PASSWORD: ${TIMESCALE_PASSWORD:?set TIMESCALE_PASSWORD in .env}
       POSTGRES_DB: transit
     ports:
-      - "127.0.0.1:5435:5435"
+      - "127.0.0.1:5435:5432"
     volumes:
       - timescale-data:/var/lib/postgresql/data
     healthcheck:
@@ -90,6 +90,27 @@ services:
       interval: 10s
       timeout: 5s
       retries: 12
+  
+  spark:
+    build:
+      context: .
+      dockerfile: Dockerfile.spark
+    container_name: transit-spark
+    restart: unless-stopped
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      timescaledb:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP: kafka:19092
+      TIMESCALE_HOST: timescaledb
+      TIMESCALE_PASSWORD: ${TIMESCALE_PASSWORD:?set TIMESCALE_PASSWORD in .env}
+    volumes:
+      - ./data/landing:/data/landing        # readable from the host by the uploader
+      - spark-checkpoints:/data/checkpoints
+      - spark-ivy:/ivy                      # caches the Kafka connector download
+
 
 configs:
   redpanda_console_config:
@@ -102,3 +123,5 @@ configs:
 volumes:
   kafka-data:
   timescale-data:
+  spark-checkpoints:
+  spark-ivy:
