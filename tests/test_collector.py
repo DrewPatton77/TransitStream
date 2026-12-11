@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -129,3 +130,32 @@ def test_unchanged_feed_emits_an_unchanged_poll_event():
     collector.poll(FEED)
     statuses = [v["status"] for _, key, v in sent if key == "poll"]
     assert statuses == ["ok", "unchanged"]
+
+
+def _sized_collector(sizes):
+    sent = []
+    stamps = iter(range(1, 1000))
+    collector = Collector(
+        publish=lambda topic, key, value: sent.append((topic, key, json.loads(value))),
+        fetch=lambda url: b"x" * next(sizes),
+        events_topic="events",
+        dead_letter_topic="dead",
+        decode=lambda raw: feed_dict(next(stamps), ["a"]),
+    )
+    return collector, sent, replace(FEED, min_size_ratio=0.5)
+
+
+def test_a_body_far_below_the_recent_median_is_rejected_as_partial():
+    collector, sent, feed = _sized_collector(iter([1000] * 5 + [300]))
+    results = [collector.poll(feed) for _ in range(6)]
+    assert results == [1, 1, 1, 1, 1, 0]
+    statuses = [v["status"] for _, key, v in sent if key == "poll"]
+    assert statuses[-1] == "partial"
+    assert "dead" in [topic for topic, _, _ in sent]
+
+
+def test_a_sustained_drop_is_accepted_after_repeated_rejections():
+    collector, _size, feed = _sized_collector(iter([1000] * 5 + [300] * 11))
+    results = [collector.poll(feed) for _ in range(16)]
+    assert results[5:15] == [0] * 10  # ten rejections
+    assert results[15] == 1  # the eleventh small body becomes the new baseline

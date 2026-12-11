@@ -6,14 +6,20 @@ import base64
 import json
 import logging
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
+from statistics import median
 
 from transitstream.collector.feeds import build_records, decode_feed, header_timestamp
 
 log = logging.getLogger("collector")
 
 Publish = Callable[[str, str, str], None]  # topic, key, value
+
+SIZE_HISTORY = 20
+MIN_SAMPLES = 5
+MAX_REJECTS = 10
 
 
 @dataclass(frozen=True)
@@ -23,6 +29,7 @@ class FeedConfig:
     topic: str
     interval_s: int
     retry_s: int = 30  # how soon to try again after a failed poll
+    min_size_ratio: float = 0.0
 
 
 class Collector:
@@ -43,6 +50,8 @@ class Collector:
         self.now = now
         self._last_ok: dict[str, float] = {}
         self._last_header: dict[str, int] = {}
+        self._sizes: dict[str, deque[int]] = {}
+        self._rejects: dict[str, int] = {}
         self._event("collector_started", {})
         self._failed: set[str] = set()
 
@@ -74,6 +83,25 @@ class Collector:
         self._check_gap(feed, fetched_at)
         self._last_ok[feed.name] = fetched_at
 
+        # Reject a body far below the recent median size before decoding it, i.e.,  a partial file that still decodes.
+        size = len(raw)
+        if self._too_small(feed, size):
+            self._rejects[feed.name] = self._rejects.get(feed.name, 0) + 1
+            self._failed.add(feed.name)
+            baseline = int(median(self._sizes[feed.name]))
+            reason = f"partial feed: {size} bytes vs recent median {baseline}"
+            self._dead_letter(feed, reason)
+            self._poll_event(
+                feed,
+                fetched_at,
+                started,
+                "partial",
+                size=size,
+                #stamp=header_timestamp(decoded),
+                error=reason,
+            )
+            return 0
+
         # Decode
         try:
             decoded = self.decode(raw)
@@ -84,6 +112,10 @@ class Collector:
                 feed, fetched_at, started, "decode_error", size=len(raw), error=str(exc)
             )
             return 0
+
+        # Partial file Guard - rejects partial files so it doesn't record.
+        self._rejects[feed.name] = 0
+        self._sizes.setdefault(feed.name, deque(maxlen=SIZE_HISTORY)).append(size)
 
         # Skip unchanged feeds. If the agency has not updated the feed since the last poll, it stops early.
         stamp = header_timestamp(decoded)
@@ -133,6 +165,21 @@ class Collector:
                     "seconds": fetched_at - last,
                 },
             )
+
+    def _too_small(self, feed: FeedConfig, size: int) -> bool:
+        """
+        True when the body size is far below this feed's recent median size (likely partial)
+        """
+        if feed.min_size_ratio <= 0:
+            return False
+        history = self._sizes.setdefault(feed.name, deque(maxlen=SIZE_HISTORY))
+        if len(history) < MIN_SAMPLES:
+            return False
+        if self._rejects.get(feed.name, 0) >= MAX_REJECTS:
+            history.clear()  # the new size is likely real - Start a new baseline
+            self._rejects[feed.name] = 0
+            return False
+        return size < feed.min_size_ratio * median(history)
 
     def _event(self, kind: str, detail: dict, at: float | None = None) -> None:
         payload = {"event": kind, "at": self.now() if at is None else at, **detail}
