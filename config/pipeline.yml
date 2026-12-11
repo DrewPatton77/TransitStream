@@ -15,6 +15,7 @@ feeds:
     url: https://data.calgary.ca/download/am7c-qe3u/application%2Foctet-stream
     topic: transit.vehicle_positions
     interval_s: 30
+    min_size_ratio: 0.5
   - name: alerts 
     url: https://data.calgary.ca/download/jhgn-ynqj/application%2Foctet-stream
     topic: transit.alerts
@@ -23,3 +24,5 @@ feeds:
     url: https://data.calgary.ca/download/gs4m-mdc2/application%2Foctet-stream
     topic: transit.trip_updates
     interval_s: 300
+    retry_s: 10
+    min_size_ratio: 0.5
