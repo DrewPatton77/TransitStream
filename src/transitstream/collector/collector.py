@@ -106,6 +106,16 @@ class Collector:
         try:
             decoded = self.decode(raw)
         except Exception as exc:  # noqa: BLE001
+            if (
+                len(raw) % 4096 == 0
+            ):  # every truncated source file seen so far ended on a 4 KB boundary
+                self._failed.add(feed.name)
+                reason = f"truncated feed: {len(raw)} bytes ({len(raw) // 4096} x 4096)"
+                self._dead_letter(feed, reason)  # no payload
+                self._poll_event(
+                    feed, fetched_at, started, "partial", size=len(raw), error=reason
+                )
+                return 0
             self._failed.add(feed.name)
             self._dead_letter(feed, f"decode failed: {exc}", raw=raw)
             self._poll_event(
