@@ -46,7 +46,7 @@ def test_unchanged_feed_timestamp_is_not_republished():
     collector, sent = make_collector(lambda raw: feed_dict(1700, ["a", "b"]))
     assert collector.poll(FEED) == 2
     assert collector.poll(FEED) == 0
-    assert len(sent) == 2
+    assert len([m for m in sent if m[1] != "poll"]) == 2
 
 
 def test_malformed_feed_goes_to_dead_letter_and_nothing_is_published():
@@ -55,7 +55,7 @@ def test_malformed_feed_goes_to_dead_letter_and_nothing_is_published():
 
     collector, sent = make_collector(bad)
     assert collector.poll(FEED) == 0
-    assert [topic for topic, _, _ in sent] == ["dead"]
+    assert [topic for topic, key, _ in sent if key != "poll"] == ["dead"]
     assert "truncated protobuf" in sent[0][2]["reason"]
 
 
@@ -65,7 +65,7 @@ def test_long_silence_between_successful_polls_emits_a_gap_event():
     )
     collector.poll(FEED)
     collector.poll(FEED)
-    gaps = [value for topic, _, value in sent if topic == "events"]
+    gaps = [value for topic, key, value in sent if topic == "events" and key != "poll"]
     assert len(gaps) == 1 and gaps[0]["event"] == "gap" and gaps[0]["seconds"] == 500.0
 
 
@@ -100,3 +100,32 @@ def test_failed_poll_is_flagged_until_a_poll_succeeds():
     assert collector.failed(FEED)
     collector.poll(FEED)
     assert not collector.failed(FEED)
+
+
+def test_failed_fetch_publishes_a_poll_event():
+    sent = []
+
+    def boom(url):
+        raise OSError("down")
+
+    collector = Collector(
+        publish=lambda topic, key, value: sent.append((topic, json.loads(value))),
+        fetch=boom,
+        events_topic="events",
+        dead_letter_topic="dead",
+    )
+    collector.poll(FeedConfig("vehicle_positions", "http://x", "t", 30))
+
+    polls = [v for topic, v in sent if topic == "events" and v["event"] == "poll"]
+    assert len(polls) == 1
+    assert (
+        polls[0]["status"] == "fetch_error" and polls[0]["feed"] == "vehicle_positions"
+    )
+
+
+def test_unchanged_feed_emits_an_unchanged_poll_event():
+    collector, sent = make_collector(lambda raw: feed_dict(1700, ["a"]))
+    collector.poll(FEED)
+    collector.poll(FEED)
+    statuses = [v["status"] for _, key, v in sent if key == "poll"]
+    assert statuses == ["ok", "unchanged"]

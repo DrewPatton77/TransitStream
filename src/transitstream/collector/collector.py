@@ -56,6 +56,7 @@ class Collector:
 
         # Fetch one feed.
         fetched_at = self.now()
+        started = time.monotonic()
         try:
             raw = self.fetch(feed.url)
         except (
@@ -63,6 +64,7 @@ class Collector:
         ) as exc:  # network trouble may occur, so this gap check records it.
             log.warning("%s fetch failed: %s", feed.name, exc)
             self._failed.add(feed.name)
+            self._poll_event(feed, fetched_at, started, "fetch_error", error=str(exc))
             return 0
 
         # Logs the size, and retries once before dead-lettering
@@ -78,11 +80,17 @@ class Collector:
         except Exception as exc:  # noqa: BLE001
             self._failed.add(feed.name)
             self._dead_letter(feed, f"decode failed: {exc}", raw=raw)
+            self._poll_event(
+                feed, fetched_at, started, "decode_error", size=len(raw), error=str(exc)
+            )
             return 0
 
         # Skip unchanged feeds. If the agency has not updated the feed since the last poll, it stops early.
         stamp = header_timestamp(decoded)
         if stamp and self._last_header.get(feed.name) == stamp:
+            self._poll_event(
+                feed, fetched_at, started, "unchanged", size=len(raw), stamp=stamp
+            )
             return 0  # The agency has not refreshed the file yet.
         self._last_header[feed.name] = stamp
 
@@ -98,6 +106,15 @@ class Collector:
                 continue  # If decode fails, we record it in the dead-letter topic as such and move on.
             self.publish(feed.topic, str(record["entity_id"]), value)
             published += 1
+        self._poll_event(
+            feed,
+            fetched_at,
+            started,
+            "ok",
+            records=published,
+            size=len(raw),
+            stamp=stamp,
+        )
         return published
 
     def _check_gap(self, feed: FeedConfig, fetched_at: float) -> None:
@@ -117,10 +134,42 @@ class Collector:
                 },
             )
 
-    def _event(self, kind: str, detail: dict) -> None:
-        payload = {"event": kind, "at": self.now(), **detail}
-        log.info("event %s", payload)
+    def _event(self, kind: str, detail: dict, at: float | None = None) -> None:
+        payload = {"event": kind, "at": self.now() if at is None else at, **detail}
+        (log.debug if kind == "poll" else log.info)("event %s", payload)
         self.publish(self.events_topic, kind, json.dumps(payload))
+
+    def _poll_event(
+        self,
+        feed: FeedConfig,
+        fetched_at: float,
+        started: float,
+        status: str,
+        *,
+        records: int = 0,
+        size: int | None = None,
+        stamp: int | None = None,
+        error: str | None = None,
+    ) -> None:
+        """
+        One health row per poll: the feed_health consumer writes these to TimescaleDB.
+        status is ok, unchanged, fetch_error or decode_error.
+        """
+        self._event(
+            "poll",
+            {
+                "feed": feed.name,
+                "fetched_at": fetched_at,
+                "status": status,
+                "http_status": None,
+                "records": records,
+                "bytes": size,
+                "feed_timestamp": stamp or None,
+                "duration_ms": int((time.monotonic() - started) * 1000),
+                "error": error[:200] if error else None,
+            },
+            at=fetched_at,
+        )
 
     def _dead_letter(
         self, feed: FeedConfig, reason: str, raw: bytes | None = None, record_id=None
