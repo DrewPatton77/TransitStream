@@ -1,0 +1,11 @@
+FROM python:3.14-slim-bookworm
+
+RUN pip install --no-cache-dir confluent-kafka "psycopg[binary]==3.3.10"
+
+WORKDIR /app 
+
+COPY src/ ./src/
+
+ENV PYTHONPATH=/app/src
+
+CMD ["python", "-m", "transitstream.health.consumer"]

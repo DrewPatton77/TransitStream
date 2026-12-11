@@ -125,6 +125,22 @@ services:
     volumes:
       - grafana-data:/var/lib/grafana
 
+  feed-health:
+    build:
+      context: .
+      dockerfile: Dockerfile.health 
+    container_name: transit-feed-health 
+    restart: unless-stopped 
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      timescaledb:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP: kafka:19092
+      TIMESCALE_HOST: timescaledb 
+      TIMESCALE_PASSWORD: ${TIMESCALE_PASSWORD:?set TIMESCALE_PASSWORD in .env}
+
 configs:
   redpanda_console_config:
     content: |
