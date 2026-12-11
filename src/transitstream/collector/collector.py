@@ -97,7 +97,7 @@ class Collector:
                 started,
                 "partial",
                 size=size,
-                #stamp=header_timestamp(decoded),
+                # stamp=header_timestamp(decoded),
                 error=reason,
             )
             return 0
