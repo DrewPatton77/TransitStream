@@ -141,6 +141,54 @@ services:
       TIMESCALE_HOST: timescaledb 
       TIMESCALE_PASSWORD: ${TIMESCALE_PASSWORD:?set TIMESCALE_PASSWORD in .env}
 
+  alerts-sink:
+    build:
+      context: .
+      dockerfile: Dockerfile.health
+    container_name: transit-alerts-sink
+    command: ["python", "-m", "transitstream.alerts.consumer"]
+    restart: unless-stopped
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      timescaledb:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP: kafka:19092
+      TIMESCALE_HOST: timescaledb
+      TIMESCALE_PASSWORD: ${TIMESCALE_PASSWORD}
+
+  trip-summary-sink:
+    build:
+      context: .
+      dockerfile: Dockerfile.health
+    container_name: transit-trip-summary-sink
+    command: ["python", "-m", "transitstream.trip_summary.consumer"]
+    restart: unless-stopped
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      timescaledb:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP: kafka:19092
+      TIMESCALE_HOST: timescaledb
+      TIMESCALE_PASSWORD: ${TIMESCALE_PASSWORD}
+
+  uploader:
+    build:
+      context: .
+      dockerfile: Dockerfile.upload
+    container_name: transit-uploader
+    restart: unless-stopped
+    volumes:
+      - ./data/landing:/data/landing:ro
+    environment:
+      LANDING_DIR: /data/landing
+      UPLOAD_EVERY_S: "900"
+      DATABRICKS_HOST: ${DATABRICKS_HOST}
+      DATABRICKS_TOKEN: ${DATABRICKS_TOKEN}
+
 configs:
   redpanda_console_config:
     content: |
