@@ -1,0 +1,6 @@
+version: 2
+sources:
+  - name: bronze
+    schema: transit 
+    tables:
+      - name: bronze_vehicle_positions
