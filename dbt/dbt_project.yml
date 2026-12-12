@@ -1,0 +1,12 @@
+name: TransitStream
+version: "0.1.0"
+profile: TransitStream
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["marcos"]
+models:
+  TransitStream:
+    silver:
+      +schema: silver 
+      +materialized: incremental
+      +file_format: delta
