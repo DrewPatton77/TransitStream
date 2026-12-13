@@ -4,3 +4,8 @@ sources:
     schema: transit 
     tables:
       - name: bronze_vehicle_positions
+      - name: bronze_gtfs_routes
+      - name: bronze_gtfs_trips
+      - name: bronze_gtfs_stops
+      - name: bronze_gtfs_stop_times 
+      - name: bronze_gtfs_calendar
