@@ -3,7 +3,7 @@ version: "0.1.0"
 profile: TransitStream
 model-paths: ["models"]
 test-paths: ["tests"]
-macro-paths: ["marcos"]
+macro-paths: ["macros"]
 models:
   TransitStream:
     silver:
